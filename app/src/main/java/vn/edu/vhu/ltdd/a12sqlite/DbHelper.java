@@ -9,10 +9,10 @@ import androidx.annotation.Nullable;
 
 public class DbHelper extends SQLiteOpenHelper {
 
-    private static final String TAG = "A12_231A010060"; // Thay <MSSV> của bạn
+    private static final String TAG = "A13_231A010060";
 
     public static final String DB_NAME = "quanlysv.db";
-    public static final int DB_VERSION = 1;   // Tăng số này mỗi khi đổi cấu trúc bảng
+    public static final int DB_VERSION = 2;   // A12 là 1 → A13 là 2
 
     public static final String TABLE = "sinh_vien";
     public static final String COL_ID = "id";
@@ -20,14 +20,16 @@ public class DbHelper extends SQLiteOpenHelper {
     public static final String COL_HO_TEN = "ho_ten";
     public static final String COL_LOP = "lop";
     public static final String COL_DIEM = "diem";
+    public static final String COL_EMAIL = "email";   // cột MỚI của A13
 
     private static final String SQL_CREATE =
             "CREATE TABLE " + TABLE + " (" +
-                    COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                    COL_MA_SV + " TEXT NOT NULL UNIQUE, " +
-                    COL_HO_TEN + " TEXT NOT NULL, " +
-                    COL_LOP + " TEXT, " +
-                    COL_DIEM + " REAL DEFAULT 0)";
+            COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            COL_MA_SV + " TEXT NOT NULL UNIQUE, " +
+            COL_HO_TEN + " TEXT NOT NULL, " +
+            COL_LOP + " TEXT, " +
+            COL_DIEM + " REAL DEFAULT 0, " +
+            COL_EMAIL + " TEXT)";
 
     public DbHelper(@Nullable Context context) {
         super(context, DB_NAME, null, DB_VERSION);
@@ -35,21 +37,31 @@ public class DbHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        Log.d(TAG, "onCreate: tạo bảng " + TABLE);
+        Log.d(TAG, "onCreate: tạo bảng " + TABLE + " (bản " + DB_VERSION + ")");
         db.execSQL(SQL_CREATE);
-
-        // Chèn 3 dòng dữ liệu mẫu
-        db.execSQL("INSERT INTO " + TABLE + " (" + COL_MA_SV + ", " + COL_HO_TEN
-                + ", " + COL_LOP + ", " + COL_DIEM + ") VALUES "
-                + "('2201234567', 'Nguyễn Văn A', 'CNTT K22', 8.5), "
-                + "('2201234568', 'Trần Thị B', 'CNTT K22', 7.0), "
-                + "('2201234569', 'Lê Văn C', 'CNTT K22', 9.2)");
+        themDuLieuMau(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        Log.w(TAG, "onUpgrade " + oldVersion + " → " + newVersion + ": xóa và tạo lại bảng");
+        Log.w(TAG, "onUpgrade " + oldVersion + " → " + newVersion);
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE " + TABLE + " ADD COLUMN " + COL_EMAIL + " TEXT");
+        }
+    }
+
+    @Override
+    public void onDowngrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        Log.w(TAG, "onDowngrade " + oldVersion + " → " + newVersion + ": tạo lại từ đầu");
         db.execSQL("DROP TABLE IF EXISTS " + TABLE);
         onCreate(db);
+    }
+
+    private void themDuLieuMau(SQLiteDatabase db) {
+        db.execSQL("INSERT INTO " + TABLE + " (" + COL_MA_SV + ", " + COL_HO_TEN
+                + ", " + COL_LOP + ", " + COL_DIEM + ", " + COL_EMAIL + ") VALUES "
+                + "('231A010060', 'Nguyễn Văn A', 'CNTT K22', 8.5, 'a.nv@vhu.edu.vn'), "
+                + "('231A010061', 'Trần Thị B', 'CNTT K22', 7.0, 'b.tt@vhu.edu.vn'), "
+                + "('231A010062', 'Lê Văn C', 'CNTT K23', 9.2, null)");
     }
 }

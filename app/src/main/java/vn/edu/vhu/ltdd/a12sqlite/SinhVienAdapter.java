@@ -9,25 +9,32 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.List;
-import java.util.Locale;
 
 public class SinhVienAdapter extends RecyclerView.Adapter<SinhVienAdapter.SvViewHolder> {
 
+    public interface OnSuKien {
+        void onBam(SinhVien sv);
+        void onBamGiu(SinhVien sv);
+    }
+
     static class SvViewHolder extends RecyclerView.ViewHolder {
-        final TextView tvHoTen, tvMaLop, tvDiem;
+        final TextView tvHoTen, tvMaLop, tvDiem, tvEmail;
 
         SvViewHolder(@NonNull View itemView) {
             super(itemView);
             tvHoTen = itemView.findViewById(R.id.tvHoTen);
             tvMaLop = itemView.findViewById(R.id.tvMaLop);
             tvDiem = itemView.findViewById(R.id.tvDiem);
+            tvEmail = itemView.findViewById(R.id.tvEmail);
         }
     }
 
     private final List<SinhVien> danhSach;
+    private final OnSuKien suKien;
 
-    public SinhVienAdapter(List<SinhVien> danhSach) {
+    public SinhVienAdapter(List<SinhVien> danhSach, OnSuKien suKien) {
         this.danhSach = danhSach;
+        this.suKien = suKien;
     }
 
     @NonNull
@@ -42,9 +49,31 @@ public class SinhVienAdapter extends RecyclerView.Adapter<SinhVienAdapter.SvView
     public void onBindViewHolder(@NonNull SvViewHolder holder, int position) {
         SinhVien sv = danhSach.get(position);
         holder.tvHoTen.setText(sv.getHoTen());
-        holder.tvMaLop.setText(holder.itemView.getContext()
-                .getString(R.string.ma_lop_format, sv.getMaSv(), sv.getLop()));
-        holder.tvDiem.setText(String.format(Locale.US, "%.1f", sv.getDiem()));
+        holder.tvMaLop.setText(sv.getMaSv() + " · " + sv.getLop());
+        holder.tvDiem.setText(sv.diemHienThi());
+
+        if (sv.getEmail() == null || sv.getEmail().trim().isEmpty()) {
+            holder.tvEmail.setVisibility(View.GONE);
+        } else {
+            holder.tvEmail.setVisibility(View.VISIBLE);
+            holder.tvEmail.setText(sv.getEmail());
+        }
+
+        holder.itemView.setOnClickListener(v -> {
+            int vt = holder.getBindingAdapterPosition();
+            if (vt != RecyclerView.NO_POSITION && suKien != null) {
+                suKien.onBam(danhSach.get(vt));
+            }
+        });
+
+        holder.itemView.setOnLongClickListener(v -> {
+            int vt = holder.getBindingAdapterPosition();
+            if (vt != RecyclerView.NO_POSITION && suKien != null) {
+                suKien.onBamGiu(danhSach.get(vt));
+                return true;
+            }
+            return false;
+        });
     }
 
     @Override

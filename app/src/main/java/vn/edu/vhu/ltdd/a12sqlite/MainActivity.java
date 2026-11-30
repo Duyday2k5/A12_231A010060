@@ -1,37 +1,59 @@
 package vn.edu.vhu.ltdd.a12sqlite;
 
-import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.util.Log;
-import android.widget.Button;
-import android.widget.EditText;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SearchView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.snackbar.Snackbar;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements SinhVienAdapter.OnSuKien {
 
-    private static final String TAG = "A12_231A010060"; // Thay <MSSV> của bạn
-    private static final String PREFS_NAME = "cai_dat";
-    private static final String KEY_LOP_DEFAULT = "lop_mac_dinh";
+    private static final String TAG = "A13_231A010060";
+    private static final String KEY_TU_KHOA = "key_tu_khoa";
+    private static final String KEY_SAP_XEP = "key_sap_xep";
 
     private SinhVienDao dao;
     private final List<SinhVien> danhSach = new ArrayList<>();
     private SinhVienAdapter adapter;
 
-    private EditText edtMaSv, edtHoTen, edtLop, edtDiem;
-    private TextView tvThongKe;
-    private SharedPreferences sharedPreferences;
+    private RecyclerView rv;
+    private TextView tvTrong, tvThongKe;
+
+    private String tuKhoa = "";
+    private int kieuSapXep = SinhVienDao.SX_HO_TEN;
+
+    private final ActivityResultLauncher<android.content.Intent> moForm =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), kq -> {
+                if (kq.getResultCode() == RESULT_OK) {
+                    napLai();
+                    Snackbar.make(rv, R.string.da_luu, Snackbar.LENGTH_SHORT).show();
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -44,95 +66,199 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
 
-        edtMaSv = findViewById(R.id.edtMaSv);
-        edtHoTen = findViewById(R.id.edtHoTen);
-        edtLop = findViewById(R.id.edtLop);
-        edtDiem = findViewById(R.id.edtDiem);
-        tvThongKe = findViewById(R.id.tvThongKe);
-        Button btnThem = findViewById(R.id.btnThem);
+        setSupportActionBar(findViewById(R.id.toolbar));
 
-        sharedPreferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String savedLop = sharedPreferences.getString(KEY_LOP_DEFAULT, "");
-        if (!savedLop.isEmpty()) {
-            edtLop.setText(savedLop);
+        if (savedInstanceState != null) {
+            tuKhoa = savedInstanceState.getString(KEY_TU_KHOA, "");
+            kieuSapXep = savedInstanceState.getInt(KEY_SAP_XEP, SinhVienDao.SX_HO_TEN);
         }
-
-        RecyclerView rv = findViewById(R.id.rvSinhVien);
-        rv.setLayoutManager(new LinearLayoutManager(this));
-        adapter = new SinhVienAdapter(danhSach);
-        rv.setAdapter(adapter);
 
         dao = new SinhVienDao(this);
-        napDanhSach();
 
-        btnThem.setOnClickListener(v -> themSinhVien());
+        rv = findViewById(R.id.rvSinhVien);
+        tvTrong = findViewById(R.id.tvTrong);
+        tvThongKe = findViewById(R.id.tvThongKe);
+        FloatingActionButton fab = findViewById(R.id.fabThem);
+
+        adapter = new SinhVienAdapter(danhSach, this);
+        rv.setLayoutManager(new LinearLayoutManager(this));
+        rv.setAdapter(adapter);
+
+        fab.setOnClickListener(v -> moForm.launch(FormActivity.intentThemMoi(this)));
+
+        napLai();
     }
 
-    private void napDanhSach() {
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(KEY_TU_KHOA, tuKhoa);
+        outState.putInt(KEY_SAP_XEP, kieuSapXep);
+    }
+
+    // ------------------------------------------------------------- menu ----
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu_main, menu);
+
+        MenuItem mTim = menu.findItem(R.id.action_tim);
+        SearchView sv = (SearchView) mTim.getActionView();
+        if (sv != null) {
+            sv.setQueryHint(getString(R.string.goi_y_tim));
+            if (!tuKhoa.isEmpty()) {
+                mTim.expandActionView();
+                sv.setQuery(tuKhoa, false);
+            }
+            sv.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+                @Override
+                public boolean onQueryTextSubmit(String query) {
+                    return false;
+                }
+
+                @Override
+                public boolean onQueryTextChange(String newText) {
+                    tuKhoa = newText;
+                    napLai();
+                    return true;
+                }
+            });
+        }
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_sx_ten) {
+            kieuSapXep = SinhVienDao.SX_HO_TEN;
+            napLai();
+            return true;
+        } else if (id == R.id.action_sx_diem) {
+            kieuSapXep = SinhVienDao.SX_DIEM_GIAM;
+            napLai();
+            return true;
+        } else if (id == R.id.action_sx_ma) {
+            kieuSapXep = SinhVienDao.SX_MA_SV;
+            napLai();
+            return true;
+        } else if (id == R.id.action_xuat_csv) {
+            xuatCsv();
+            return true;
+        } else if (id == R.id.action_xoa_het) {
+            hoiXoaHet();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    // ------------------------------------------------- sự kiện của adapter --
+
+    @Override
+    public void onBam(SinhVien sv) {
+        moForm.launch(FormActivity.intentSua(this, sv));
+    }
+
+    @Override
+    public void onBamGiu(SinhVien sv) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.hoi_xoa_tieu_de)
+                .setMessage(getString(R.string.hoi_xoa_noi_dung, sv.getHoTen()))
+                .setNegativeButton(R.string.huy, null)
+                .setPositiveButton(R.string.xoa, (d, w) -> xoaCoHoanTac(sv))
+                .show();
+    }
+
+    private void xoaCoHoanTac(SinhVien sv) {
+        int soDong = dao.xoa(sv.getId());
+        Log.d(TAG, "xoa id=" + sv.getId() + " → " + soDong + " dòng");
+        napLai();
+
+        Snackbar.make(rv, getString(R.string.da_xoa, sv.getHoTen()), Snackbar.LENGTH_LONG)
+                .setAction(R.string.hoan_tac, v -> {
+                    SinhVien lai = new SinhVien(sv.getMaSv(), sv.getHoTen(),
+                            sv.getLop(), sv.getDiem(), sv.getEmail());
+                    dao.themMoi(lai);
+                    napLai();
+                })
+                .show();
+    }
+
+    private void hoiXoaHet() {
+        if (danhSach.isEmpty()) {
+            Snackbar.make(rv, R.string.khong_co_gi_de_xoa, Snackbar.LENGTH_SHORT).show();
+            return;
+        }
+        final int soLuong = danhSach.size();
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.hoi_xoa_het_tieu_de)
+                .setMessage(getString(R.string.hoi_xoa_het_noi_dung, soLuong))
+                .setNegativeButton(R.string.huy, null)
+                .setPositiveButton(R.string.xoa_het_nut, (d, w) -> {
+                    List<Long> ids = new ArrayList<>();
+                    for (SinhVien sv : danhSach) ids.add(sv.getId());
+                    int n = dao.xoaNhieu(ids);
+                    napLai();
+                    Snackbar.make(rv, getString(R.string.da_xoa_n, n), Snackbar.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    // --------------------------------------------------- xuất CSV nâng cao --
+
+    private void xuatCsv() {
+        if (danhSach.isEmpty()) {
+            Snackbar.make(rv, R.string.khong_co_gi_de_xoa, Snackbar.LENGTH_SHORT).show();
+            return;
+        }
+        File file = new File(getExternalFilesDir(null), "danh_sach_sv.csv");
+        try (OutputStreamWriter writer = new OutputStreamWriter(
+                new FileOutputStream(file), StandardCharsets.UTF_8)) {
+            writer.write('\uFEFF'); // BOM để Excel mở đúng tiếng Việt
+            writer.write("ID,MaSV,HoTen,Lop,Diem,Email\n");
+            for (SinhVien sv : danhSach) {
+                writer.write(sv.getId() + ","
+                        + bocCsv(sv.getMaSv()) + ","
+                        + bocCsv(sv.getHoTen()) + ","
+                        + bocCsv(sv.getLop()) + ","
+                        + sv.diemHienThi() + ","
+                        + bocCsv(sv.getEmail()) + "\n");
+            }
+            Snackbar.make(rv, "Đã xuất: " + file.getName(), Snackbar.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Snackbar.make(rv, "Lỗi xuất CSV: " + e.getMessage(), Snackbar.LENGTH_LONG).show();
+        }
+    }
+
+    private String bocCsv(String val) {
+        if (val == null) return "";
+        if (val.contains(",") || val.contains("\"") || val.contains("\n")) {
+            return "\"" + val.replace("\"", "\"\"") + "\"";
+        }
+        return val;
+    }
+
+    // ----------------------------------------------------------- nạp lại ---
+
+    private void napLai() {
+        List<SinhVien> moi = dao.danhSach(tuKhoa, kieuSapXep);
         danhSach.clear();
-        danhSach.addAll(dao.layTatCa());
+        danhSach.addAll(moi);
         adapter.notifyDataSetChanged();
-        tvThongKe.setText(getString(R.string.thong_ke, dao.dem(), dao.diemTrungBinh(), dao.demDat(), dao.diemCaoNhat()));
-        Log.d(TAG, "Nạp " + danhSach.size() + " sinh viên từ CSDL");
-    }
 
-    private void themSinhVien() {
-        String maSv = edtMaSv.getText().toString().trim();
-        String hoTen = edtHoTen.getText().toString().trim();
-        String lop = edtLop.getText().toString().trim();
-        String diemStr = edtDiem.getText().toString().trim();
+        boolean trong = danhSach.isEmpty();
+        tvTrong.setVisibility(trong ? View.VISIBLE : View.GONE);
+        rv.setVisibility(trong ? View.GONE : View.VISIBLE);
+        tvTrong.setText(tuKhoa.isEmpty() ? R.string.chua_co_du_lieu : R.string.khong_tim_thay);
 
-        if (maSv.length() != 10) {
-            edtMaSv.setError(getString(R.string.err_ma_sv));
-            edtMaSv.requestFocus();
-            return;
-        }
-        if (hoTen.isEmpty()) {
-            edtHoTen.setError(getString(R.string.err_ho_ten));
-            edtHoTen.requestFocus();
-            return;
-        }
-        double diem;
-        try {
-            diem = Double.parseDouble(diemStr);
-        } catch (NumberFormatException e) {
-            edtDiem.setError(getString(R.string.err_diem));
-            edtDiem.requestFocus();
-            return;
-        }
-        if (diem < 0 || diem > 10) {
-            edtDiem.setError(getString(R.string.err_diem_range));
-            edtDiem.requestFocus();
-            return;
-        }
-
-        long id = dao.themMoi(new SinhVien(maSv, hoTen, lop, diem));
-        if (id == -1) {
-            edtMaSv.setError(getString(R.string.err_trung_ma));
-            edtMaSv.requestFocus();
-            Toast.makeText(this, R.string.err_trung_ma, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        Log.d(TAG, "Đã thêm sinh viên, id = " + id);
-        Toast.makeText(this, getString(R.string.da_them, id), Toast.LENGTH_SHORT).show();
-
-        // NC1: Lưu tên lớp vừa nhập làm mặc định cho lần sau
-        if (!lop.isEmpty()) {
-            sharedPreferences.edit().putString(KEY_LOP_DEFAULT, lop).apply();
-        }
-
-        edtMaSv.setText("");
-        edtHoTen.setText("");
-        edtDiem.setText("");
-        edtMaSv.requestFocus();
-
-        napDanhSach();
+        tvThongKe.setText(String.format(Locale.US, "%s: %d  ·  %s: %.2f",
+                getString(R.string.tong_so), dao.dem(),
+                getString(R.string.diem_tb), dao.diemTrungBinh()));
     }
 
     @Override
     protected void onDestroy() {
-        dao.dong();
         super.onDestroy();
+        dao.dong();
     }
 }
